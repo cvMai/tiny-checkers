@@ -122,7 +122,7 @@ def choose(pos,legal):
  if len(moves)==1: best=moves[0]
  else:
   pieces=sum(1 for x in B if x)
-  CAP[0]=24000 if pieces<=6 else 9000 if pieces<=10 else 4500 if pieces<=16 else 3200
+  CAP[0]=38000 if pieces<=6 else 14500 if pieces<=10 else 7200 if pieces<=16 else 5200
   best=moves[0]
   N[0]=0
   for depth in (2,4,6,8,10,12,14):
