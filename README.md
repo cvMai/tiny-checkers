@@ -4,6 +4,8 @@
 
 A checkers engine (8x8 English draughts) in at most 4 KB of Python: alpha-beta search with a transposition table, capture quiescence, iterative deepening under a fixed node budget, and a material + piece-square evaluation. It plays each game through the env at MAKEFUN_ENV_URL.
 
+Local practice grade (kit practice trial 0): Elo 1021 over 24 games (6 wins, 9 draws, 9 losses), with no losses on time.
+
 ## Run it
 
 ```sh
