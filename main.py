@@ -122,10 +122,12 @@ def choose(pos,legal):
  if len(moves)==1: best=moves[0]
  else:
   pieces=sum(1 for x in B if x)
-  CAP[0]=60000 if pieces<=6 else 24000 if pieces<=10 else 14000 if pieces<=16 else 10000
+  CAP[0]=24000 if pieces<=6 else 9000 if pieces<=10 else 4500 if pieces<=16 else 3200
   best=moves[0]
-  for depth in (3,5,7,9,11,13):
-   N[0]=0;AB[0]=False
+  N[0]=0
+  for depth in (2,4,6,8,10,12,14):
+   AB[0]=False
+   if N[0]>=CAP[0]: break
    cur=None;curv=-10**18;alpha=-10**9
    for m in sorted(moves,key=lambda m:-sum(abs(VAL[B[c[0]]]) for c in m[1])):
     st=do(m);v=-search(-side,depth-1,-10**9,-alpha,1,0 if m[1] else ncap+1);undo(m,st)
