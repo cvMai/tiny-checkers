@@ -3,150 +3,140 @@ U=os.environ.get("MAKEFUN_ENV_URL") or sys.exit("no env")
 F="abcdefgh"
 STEP=[];JUMP=[]
 for s in range(32):
- r=s//4;f=(s%4)*2+r%2
- st=[];jp=[]
+ r=s//4;f=(s%4)*2+r%2;st=[];jp=[]
  for dr,df in ((1,-1),(1,1),(-1,-1),(-1,1)):
   r1,f1=r+dr,f+df;r2,f2=r+2*dr,f+2*df
-  n1=r1*4+f1//2 if 0<=r1<8 and 0<=f1<8 else -1
-  n2=r2*4+f2//2 if 0<=r2<8 and 0<=f2<8 else -1
-  st.append(n1);jp.append((n1,n2))
+  st.append(r1*4+f1//2 if 0<=r1<8 and 0<=f1<8 else -1)
+  jp.append((r1*4+f1//2 if 0<=r1<8 and 0<=f1<8 else -1, r2*4+f2//2 if 0<=r2<8 and 0<=f2<8 else -1))
  STEP.append(st);JUMP.append(jp)
 DIRS={1:(0,1),-1:(2,3),2:(0,1,2,3),-2:(0,1,2,3)}
-# PST for black man by square index (rank0..7), white mirrored by 31-s
-PM=[0,0,0,0, 2,2,2,2, 4,4,4,4, 7,9,9,7, 12,14,14,12, 20,24,24,20, 34,30,30,34, 0,0,0,0]
-PK=[0,2,2,0, 2,6,6,2, 2,6,10,6, 4,10,14,10, 10,14,10,4, 6,10,6,2, 2,6,6,2, 0,2,2,0]
-def gen(b,side):
- # returns list of moves: each move is (path tuple, captured tuple, new board list, crowned bool)
- caps=[]
+PM=[6,4,4,6, 2,2,2,2, 4,5,5,4, 8,10,10,8, 13,16,16,13, 22,26,26,22, 36,32,32,36, 0,0,0,0]
+PK=[0,4,4,0, 4,8,8,4, 4,8,12,8, 6,12,16,12, 12,16,12,6, 8,12,8,4, 4,8,8,4, 0,4,4,0]
+VAL={1:100,2:300,-1:-100,-2:-300}
+def pval(p,i):
+ if p==1: return 100+PM[i]
+ if p==2: return 300+PK[i]
+ if p==-1: return -100-PM[31-i]
+ return -300-PK[31-i]
+B=[0]*32;S=[0]
+def caps_from(s,p,out,path,capt):
+ # board currently has p at s (during recursion, intermediate squares vacated properly by caller)
+ found=False
+ for d in DIRS[p]:
+  mid,land=JUMP[s][d]
+  if mid<0 or land<0: continue
+  mp=B[mid]
+  if mp==0 or (mp>0)==(p>0) or B[land]!=0: continue
+  # make jump
+  B[s]=0;B[mid]=0
+  crown=(p==1 and land>=28) or (p==-1 and land<4)
+  np=2 if p==1 and crown else -2 if p==-1 and crown else p
+  B[land]=np;S[0]+=pval(np,land)-pval(p,s)-pval(mp,mid)
+  path.append(land);capt.append((mid,mp))
+  if crown:
+   out.append((tuple(path),tuple(capt)));found=True
+  else:
+   before=len(out)
+   caps_from(land,np,out,path,capt)
+   if len(out)==before: out.append((tuple(path),tuple(capt)))
+   found=True
+  path.pop();capt.pop()
+  B[s]=p;B[mid]=mp;B[land]=0;S[0]-=pval(np,land)-pval(p,s)-pval(mp,mid)
+ return found
+def gen(side):
+ out=[]
  for s in range(32):
-  p=b[s]
-  if p==0 or (p>0)!=(side>0): continue
-  stack=[(s,s,b,p,(),())]  # cur, start, board, piece, path, captured
-  # DFS captures
-  def dfs(cur,board,piece,path,capt):
-   found=False
-   for d in DIRS[piece]:
-    mid,land=JUMP[cur][d]
-    if mid<0 or land<0: continue
-    mp=board[mid]
-    if mp==0 or (mp>0)==(piece>0) or board[land]!=0: continue
-    nb=board[:];nb[cur]=0;nb[mid]=0
-    npiece=piece;crown=False
-    if piece==1 and land>=28: npiece=2;crown=True
-    elif piece==-1 and land<4: npiece=-2;crown=True
-    nb[land]=npiece
-    npath=path+(land,);ncapt=capt+(mid,)
-    if crown:
-     caps.append(( (s,)+npath, ncapt, nb));found=True
-    else:
-     before=len(caps)
-     dfs(land,nb,npiece,npath,ncapt)
-     if len(caps)==before:
-      caps.append(((s,)+npath,ncapt,nb))
-     found=True
-   return found
-  dfs(s,b,p,(s,),())
- if caps: return caps
- moves=[]
+  p=B[s]
+  if p and (p>0)==(side>0):
+   caps_from(s,p,out,[s],[])
+ if out: return out
  for s in range(32):
-  p=b[s]
-  if p==0 or (p>0)!=(side>0): continue
-  for d in DIRS[p]:
-   n=STEP[s][d]
-   if n<0 or b[n]!=0: continue
-   nb=b[:];nb[s]=0;np=p
-   if p==1 and n>=28: np=2
-   elif p==-1 and n<4: np=-2
-   nb[n]=np
-   moves.append(((s,n),(),nb))
- return moves
-def ev(b):
- s=0
- for i,p in enumerate(b):
-  if p==1: s+=100+PM[i]
-  elif p==2: s+=290+PK[i]
-  elif p==-1: s-=100+PM[31-i]
-  elif p==-2: s-=290+PK[31-i]
- return s
-TT={}
-NODES=[0];CAP=[15000];ABORT=[False]
-def qs(b,side,alpha,beta,ply):
- NODES[0]+=1
- if NODES[0]>CAP[0]: ABORT[0]=True; return side*ev(b)
- moves=gen(b,side)
- # if captures exist gen returns only captures; detect capture by path jump
+  p=B[s]
+  if p and (p>0)==(side>0):
+   for d in DIRS[p]:
+    n=STEP[s][d]
+    if n>=0 and B[n]==0: out.append(((s,n),()))
+ return out
+def do(m):
+ path,capt=m;p=B[path[0]]
+ B[path[0]]=0
+ for mid,mp in capt: B[mid]=0
+ crown=(p==1 and path[-1]>=28) or (p==-1 and path[-1]<4)
+ np=2 if p==1 and crown else -2 if p==-1 and crown else p
+ B[path[-1]]=np
+ delta=pval(np,path[-1])-pval(p,path[0])-sum(pval(mp,mid) for mid,mp in capt)
+ S[0]+=delta
+ return (p,capt,delta)
+def undo(m,st):
+ p,capt,delta=st;path=m[0]
+ B[path[-1]]=0;B[path[0]]=p
+ for mid,mp in capt: B[mid]=mp
+ S[0]-=delta
+TT={};N=[0];CAP=[9000];AB=[False]
+def qs(side,alpha,beta,ply,ncap):
+ if ncap>=40: return 0
+ moves=gen(side)
  if not moves: return -100000+ply
- if abs(moves[0][0][1]-moves[0][0][0]) in (7,9) or (len(moves[0][0])>1 and abs((moves[0][0][1]//4)-(moves[0][0][0]//4))==2):
-  pass
- else:
-  return side*ev(b)
+ iscap=len(moves[0][1])>0
+ stand=side*S[0]
+ if not iscap: return stand
+ N[0]+=1
+ if N[0]>CAP[0]: AB[0]=True;return stand
  best=-10**9
- for path,capt,nb in sorted(moves,key=lambda m:-len(m[1])):
-  v=-qs(nb,-side,-beta,-alpha,ply+1)
-  if ABORT[0]: return side*ev(b)
+ for m in sorted(moves,key=lambda m:-sum(abs(VAL[B[c[0]]]) for c in m[1])):
+  st=do(m);v=-qs(-side,-beta,-alpha,ply+1,0 if m[1] else ncap+1);undo(m,st)
+  if AB[0]: return best if best>-10**9 else stand
   if v>best: best=v
   if v>alpha: alpha=v
   if alpha>=beta: break
  return best
-def search(b,side,depth,alpha,beta,ply):
- if ABORT[0]: return side*ev(b)
- if depth<=0: return qs(b,side,alpha,beta,ply)
- NODES[0]+=1
- if NODES[0]>CAP[0]: ABORT[0]=True; return side*ev(b)
- key=(bytes([x+2 for x in b]),side,depth)
+def search(side,depth,alpha,beta,ply,ncap):
+ if ncap>=40: return 0
+ if depth<=0: return qs(side,alpha,beta,ply,ncap)
+ N[0]+=1
+ if N[0]>CAP[0]: AB[0]=True;return side*S[0]
+ key=(tuple(B),side,depth,ncap//10)
  hit=TT.get(key)
- if hit is not None: return hit
- moves=gen(b,side)
- if not moves:
-  v=-100000+ply; return v
- # order: captures first by captured value, then promotions
- def mk(m):
-  return (len(m[1]), sum(3 if abs(b[c])==2 else 1 for c in m[1]))
+ moves=gen(side)
+ if not moves: return -100000+ply
+ if hit is not None:
+  moves.sort(key=lambda m:0 if m==hit else 1)
+ def mk(m): return sum(abs(VAL[B[c[0]]]) for c in m[1])+(5 if (B[m[0][0]] in (1,-1) and (m[0][-1]>=28 or m[0][-1]<4)) else 0)
  moves.sort(key=mk,reverse=True)
- best=-10**9
- for path,capt,nb in moves:
-  v=-search(nb,-side,depth-1,-beta,-alpha,ply+1)
-  if ABORT[0]: return best if best>-10**9 else side*ev(b)
-  if v>best: best=v
+ best=-10**9;bm=None
+ for m in moves:
+  st=do(m);v=-search(-side,depth-1,-beta,-alpha,ply+1,0 if m[1] else ncap+1);undo(m,st)
+  if AB[0]: return best if best>-10**9 else side*S[0]
+  if v>best: best=v;bm=m
   if v>alpha: alpha=v
   if alpha>=beta: break
- if not ABORT[0] and ply>0: TT[key]=best
+ if not AB[0]: TT[key]=bm
  return best
 def choose(pos,legal):
- parts=pos.split();chars=parts[0];side=1 if parts[1]=="b" else -1
+ parts=pos.split();side=1 if parts[1]=="b" else -1;ncap=int(parts[2]) if len(parts)>2 else 0
  mp={'.':0,'b':1,'B':2,'w':-1,'W':-2}
- b=[mp[c] for c in chars]
- moves=gen(b,side)
- if len(moves)==1: cand=moves
+ for i,c in enumerate(parts[0]): B[i]=mp[c]
+ S[0]=sum(pval(B[i],i) for i in range(32) if B[i])
+ TT.clear()
+ moves=gen(side)
+ if len(moves)==1: best=moves[0]
  else:
-  pieces=sum(1 for x in b if x)
-  CAP[0]=60000 if pieces<=6 else 20000 if pieces<=10 else 14000
-  best=None;bestv=-10**18
-  # iterative deepening
-  result=None
-  for depth in (4,6,8,10,12):
-   NODES[0]=0;ABORT[0]=False
+  pieces=sum(1 for x in B if x)
+  CAP[0]=60000 if pieces<=6 else 24000 if pieces<=10 else 14000 if pieces<=16 else 10000
+  best=moves[0]
+  for depth in (3,5,7,9,11,13):
+   N[0]=0;AB[0]=False
    cur=None;curv=-10**18;alpha=-10**9
-   for m in moves:
-    v=-search(m[2],-side,depth-1,-10**9,-alpha,1) if False else None
-   # simpler: full window per move
-   cur=None;curv=-10**18
-   for m in moves:
-    NODES[0]=0 if False else NODES[0]
-    v=-search(m[2],-side,depth-1,-10**9,10**9,1)
-    if ABORT[0]: break
+   for m in sorted(moves,key=lambda m:-sum(abs(VAL[B[c[0]]]) for c in m[1])):
+    st=do(m);v=-search(-side,depth-1,-10**9,-alpha,1,0 if m[1] else ncap+1);undo(m,st)
+    if AB[0]: break
     if v>curv: curv=v;cur=m
-   if not ABORT[0] and cur is not None:
-    result=cur
-   else:
-    break
-   if depth>=10 and pieces>10: break
-  cand=[result] if result else moves
- m=cand[0]
+    if v>alpha: alpha=v
+   if cur is not None and not AB[0]: best=cur;moves.remove(cur);moves.insert(0,cur)
+   else: break
  def name(s): return F[(s%4)*2+(s//4)%2]+str(s//4+1)
- mv="".join(name(s) for s in m[0])
+ mv="".join(name(s) for s in best[0])
  if mv not in legal:
-  # fallback: match by start/end in legal with same first/last
   for L in legal:
    if L[:2]==mv[:2] and L[-2:]==mv[-2:]: return L
   return legal[0]
